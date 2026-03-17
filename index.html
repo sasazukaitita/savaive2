@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>サバイバルゲーム 最終版</title>
+<style>
+body {
+    margin: 0;
+    overflow: hidden;
+    background: radial-gradient(circle, #111, #000);
+    color: white;
+    font-family: sans-serif;
+    touch-action: none;
+}
+
+/* プレイヤーUI */
+#uiPanel {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: rgba(0,0,0,0.5);
+    padding: 10px;
+    border-radius: 10px;
+}
+
+#hpBar {
+    width: 200px;
+    height: 20px;
+    background: #333;
+    border-radius: 10px;
+}
+#hpFill {
+    height: 100%;
+    background: lime;
+}
+
+/* ボスHP */
+#bossBar {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 300px;
+    height: 20px;
+    background: #333;
+    border-radius: 10px;
+    display: none;
+}
+#bossFill {
+    height: 100%;
+    background: purple;
+}
+
+/* スティック */
+#joystick {
+    position: absolute;
+    bottom: 40px;
+    left: 40px;
+    width: 180px;
+    height: 180px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 50%;
+}
+#stick {
+    position: absolute;
+    width: 90px;
+    height: 90px;
+    background: rgba(255,255,255,0.5);
+    border-radius: 50%;
+    top: 45px;
+    left: 45px;
+}
+
+/* スキル */
+#skillBtn {
+    position: absolute;
+    bottom: 60px;
+    right: 60px;
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    background: crimson;
+}
+#cooldown {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.6);
+    border-radius: 50%;
+}
+
+/* 勝利画面 */
+#clear {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%);
+    font-size: 40px;
+    display: none;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="uiPanel">
+    HP
+    <div id="hpBar"><div id="hpFill"></div></div>
+</div>
+
+<div id="bossBar"><div id="bossFill"></div></div>
+
+<div id="joystick"><div id="stick"></div></div>
+<div id="skillBtn"><div id="cooldown"></div></div>
+
+<div id="clear">🎉 CLEAR!! 🎉</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+const player = {x:canvas.width/2,y:canvas.height/2,speed:4,hp:100};
+
+let bullets=[], enemies=[], enemyBullets=[];
+let joy={x:0,y:0};
+let skillCooldown=0;
+let isBossFight=false;
+let boss=null;
+
+// スティック
+const joyArea=document.getElementById("joystick");
+const stick=document.getElementById("stick");
+
+joyArea.addEventListener("touchmove",e=>{
+    let r=joyArea.getBoundingClientRect();
+    let t=e.touches[0];
+    let x=t.clientX-r.left-90;
+    let y=t.clientY-r.top-90;
+    let d=Math.hypot(x,y);
+    if(d>70){ x=x/d*70; y=y/d*70; }
+    joy.x=x/70; joy.y=y/70;
+    stick.style.left=(x+45)+"px";
+    stick.style.top=(y+45)+"px";
+});
+joyArea.addEventListener("touchend",()=>{
+    joy.x=0; joy.y=0;
+    stick.style.left="45px"; stick.style.top="45px";
+});
+
+// 必殺技
+document.getElementById("skillBtn").addEventListener("touchstart",()=>{
+    if(skillCooldown>0) return;
+    for(let i=0;i<25;i++){
+        let a=(Math.PI*2/25)*i;
+        bullets.push({x:player.x,y:player.y,vx:Math.cos(a)*7,vy:Math.sin(a)*7});
+    }
+    skillCooldown=180;
+});
+
+// 通常攻撃
+setInterval(()=>{
+    if(enemies.length===0) return;
+    let t=enemies[0];
+    let dx=t.x-player.x;
+    let dy=t.y-player.y;
+    let d=Math.hypot(dx,dy);
+    bullets.push({x:player.x,y:player.y,vx:dx/d*6,vy:dy/d*6});
+},400);
+
+// 通常敵
+setInterval(()=>{
+    if(isBossFight) return;
+    enemies.push({
+        x:Math.random()<0.5?0:canvas.width,
+        y:Math.random()*canvas.height,
+        hp:3,size:15
+    });
+},1000);
+
+// ボス出現
+setInterval(()=>{
+    isBossFight=true;
+    enemies=[];
+    boss={x:0,y:0,hp:100,maxHp:100,size:60};
+    enemies.push(boss);
+    document.getElementById("bossBar").style.display="block";
+},30000);
+
+// ボス攻撃①（全方向弾）
+setInterval(()=>{
+    if(!isBossFight||!boss) return;
+    for(let i=0;i<20;i++){
+        let a=(Math.PI*2/20)*i;
+        enemyBullets.push({
+            x:boss.x,y:boss.y,
+            vx:Math.cos(a)*3,
+            vy:Math.sin(a)*3
+        });
+    }
+},2000);
+
+// ボス攻撃②（狙い撃ち）
+setInterval(()=>{
+    if(!isBossFight||!boss) return;
+    let dx=player.x-boss.x;
+    let dy=player.y-boss.y;
+    let d=Math.hypot(dx,dy);
+    enemyBullets.push({
+        x:boss.x,y:boss.y,
+        vx:dx/d*5,
+        vy:dy/d*5
+    });
+},1000);
+
+// 更新
+function update(){
+    player.x+=joy.x*player.speed;
+    player.y+=joy.y*player.speed;
+
+    if(skillCooldown>0) skillCooldown--;
+
+    bullets.forEach(b=>{b.x+=b.vx;b.y+=b.vy;});
+    enemyBullets.forEach(b=>{
+        b.x+=b.vx;b.y+=b.vy;
+        if(Math.hypot(b.x-player.x,b.y-player.y)<15){
+            player.hp-=5;
+        }
+    });
+
+    enemies.forEach((e,ei)=>{
+        let dx=player.x-e.x;
+        let dy=player.y-e.y;
+        let d=Math.hypot(dx,dy);
+        e.x+=dx/d*0.8;
+        e.y+=dy/d*0.8;
+
+        bullets.forEach((b,bi)=>{
+            if(Math.hypot(b.x-e.x,b.y-e.y)<e.size){
+                e.hp--;
+                bullets.splice(bi,1);
+
+                if(e.hp<=0){
+                    if(e===boss){
+                        document.getElementById("clear").style.display="block";
+                        return;
+                    }
+                    enemies.splice(ei,1);
+                }
+            }
+        });
+    });
+
+    document.getElementById("hpFill").style.width=player.hp+"%";
+    document.getElementById("cooldown").style.height=(skillCooldown/180*100)+"%";
+
+    if(isBossFight && boss){
+        document.getElementById("bossFill").style.width=(boss.hp/boss.maxHp*100)+"%";
+    }
+
+    if(player.hp<=0){
+        alert("ゲームオーバー");
+        location.reload();
+    }
+}
+
+// 描画
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="cyan";
+    ctx.beginPath();
+    ctx.arc(player.x,player.y-10,8,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillRect(player.x-5,player.y-10,10,20);
+
+    ctx.fillStyle="yellow";
+    bullets.forEach(b=>{
+        ctx.beginPath();
+        ctx.arc(b.x,b.y,5,0,Math.PI*2);
+        ctx.fill();
+    });
+
+    ctx.fillStyle="orange";
+    enemyBullets.forEach(b=>{
+        ctx.beginPath();
+        ctx.arc(b.x,b.y,5,0,Math.PI*2);
+        ctx.fill();
+    });
+
+    enemies.forEach(e=>{
+        ctx.fillStyle="purple";
+        ctx.beginPath();
+        ctx.arc(e.x,e.y,e.size,0,Math.PI*2);
+        ctx.fill();
+    });
+}
+
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
